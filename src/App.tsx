@@ -9,7 +9,15 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { PracticePage, PracticePlayPage } from './pages/PracticePage';
 import { SharePage } from './pages/SharePage';
 import { StatsPage } from './pages/StatsPage';
-import { clearPiSession, loadPiSession, savePiSession } from './utils/store';
+import {
+  AUTH_CHANNEL,
+  clearPiSession,
+  isSharedSignOutStorageKey,
+  loadPiSession,
+  recordSharedSignOut,
+  savePiSession,
+  sessionSignedOutElsewhere,
+} from './utils/store';
 import { reverifyPiSession } from './utils/piSdk';
 import { currentAuthGeneration, isCurrentAuthGeneration, signOutGeneration } from './utils/authEpoch';
 import type { PiUser } from './utils/piSdk';
@@ -66,7 +74,11 @@ export function App() {
         setReady(true);
         return;
       }
-      if (verified) {
+      if (verified && sessionSignedOutElsewhere()) {
+        // Signed out in another tab while this reload was being verified.
+        clearPiSession();
+        setUser(null);
+      } else if (verified) {
         setUser(verified);
         savePiSession(verified, saved.accessToken);
       } else {
@@ -80,8 +92,50 @@ export function App() {
     };
   }, []);
 
+  // Another tab signed out. Clear this tab's own copy of the session and ignore any verification still in flight.
+  useEffect(() => {
+    const applyRemoteSignOut = () => {
+      signOutGeneration();
+      signedOutDuringLoad.current = true;
+      clearPiSession();
+      setUser(null);
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (isSharedSignOutStorageKey(event.key)) applyRemoteSignOut();
+    };
+    const onVisible = () => {
+      // A tab restored from the back/forward cache may have missed the broadcast.
+      if (sessionSignedOutElsewhere() && loadPiSession() === null) {
+        signOutGeneration();
+        signedOutDuringLoad.current = true;
+        setUser(null);
+      }
+    };
+    let channel: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        channel = new BroadcastChannel(AUTH_CHANNEL);
+        channel.onmessage = (event: MessageEvent) => {
+          if (event.data && event.data.type === 'signout') applyRemoteSignOut();
+        };
+      }
+    } catch {
+      channel = null;
+    }
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('pageshow', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      channel?.close();
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('pageshow', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, []);
+
   function handleSignedIn(next: PiUser, accessToken: string, startedAt: number) {
     if (!isCurrentAuthGeneration(startedAt)) return;
+    signedOutDuringLoad.current = false;
     setUser(next);
     savePiSession(next, accessToken);
   }
@@ -90,6 +144,7 @@ export function App() {
     signOutGeneration();
     signedOutDuringLoad.current = true;
     clearPiSession();
+    recordSharedSignOut();
     setUser(null);
   }
 
