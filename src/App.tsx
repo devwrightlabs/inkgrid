@@ -9,10 +9,11 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { PracticePage, PracticePlayPage } from './pages/PracticePage';
 import { SharePage } from './pages/SharePage';
 import { StatsPage } from './pages/StatsPage';
-import { loadPiUser, savePiUser } from './utils/store';
+import { clearPiSession, loadPiSession, savePiSession } from './utils/store';
+import { reverifyPiSession } from './utils/piSdk';
 import type { PiUser } from './utils/piSdk';
 
-function Routed({ user, onSignedIn }: { user: PiUser | null; onSignedIn: (u: PiUser) => void }) {
+function Routed({ user, onSignedIn }: { user: PiUser | null; onSignedIn: (u: PiUser, accessToken: string) => void }) {
   const location = useLocation();
   return (
     <ErrorBoundary key={location.pathname}>
@@ -35,13 +36,33 @@ export function App() {
   const [user, setUser] = useState<PiUser | null>(null);
 
   useEffect(() => {
-    setUser(loadPiUser());
-    setReady(true);
+    let cancelled = false;
+    const saved = loadPiSession();
+    if (!saved) {
+      setUser(null);
+      setReady(true);
+      return;
+    }
+    // Do not show the stored username until the server confirms the token again.
+    reverifyPiSession(saved).then((verified) => {
+      if (cancelled) return;
+      if (verified) {
+        setUser(verified);
+        savePiSession(verified, saved.accessToken);
+      } else {
+        clearPiSession();
+        setUser(null);
+      }
+      setReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  function handleSignedIn(next: PiUser) {
+  function handleSignedIn(next: PiUser, accessToken: string) {
     setUser(next);
-    savePiUser(next);
+    savePiSession(next, accessToken);
   }
 
   return (

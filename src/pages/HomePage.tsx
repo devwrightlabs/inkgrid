@@ -5,7 +5,7 @@ import { dailyMini, dayNumber, utcDateKey } from '../utils/game';
 import { colClues, rowClues } from '../utils/nonogram';
 import { signInWithPi, type PiUser } from '../utils/piSdk';
 
-export function HomePage({ user, onSignedIn }: { user: PiUser | null; onSignedIn: (u: PiUser) => void }) {
+export function HomePage({ user, onSignedIn }: { user: PiUser | null; onSignedIn: (u: PiUser, accessToken: string) => void }) {
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const today = utcDateKey();
@@ -18,7 +18,7 @@ export function HomePage({ user, onSignedIn }: { user: PiUser | null; onSignedIn
     setAuthError(null);
     try {
       const res = await signInWithPi();
-      onSignedIn(res.user);
+      onSignedIn(res.user, res.accessToken);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Pi sign-in did not finish.');
     } finally {

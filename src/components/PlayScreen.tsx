@@ -20,6 +20,7 @@ import {
 } from '../utils/game';
 import { loadBoard, loadPrefs, loadStats, saveBoard, savePrefs, saveStats, type Prefs } from '../utils/store';
 import { buildSharedResultPath } from '../utils/shareLinks';
+import { lineFocusText } from '../utils/lineFocus';
 
 export type PlayKind = 'daily' | 'challenge' | 'practice';
 
@@ -44,6 +45,7 @@ export function PlayScreen({ puzzle, kind, boardId, label, today, onStatsChange 
   const [hint, setHint] = useState<CompassHint | null>(null);
   const [zoom, setZoom] = useState(false);
   const [moveMode, setMoveMode] = useState(false);
+  const [focusLine, setFocusLine] = useState<{ axis: 'row' | 'col'; index: number } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [shareMsg, setShareMsg] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -66,6 +68,7 @@ export function PlayScreen({ puzzle, kind, boardId, label, today, onStatsChange 
       setSolved(false);
     }
     setHint(null);
+    setFocusLine(null);
     setNotice(null);
     setShareMsg(null);
     setLoaded(true);
@@ -319,13 +322,46 @@ export function PlayScreen({ puzzle, kind, boardId, label, today, onStatsChange 
         </div>
       </div>
 
+      {n > 5 && !solved ? (
+        <div className="flex items-center justify-between gap-2" data-testid="drag-mode-bar">
+          <p className="text-xs font-semibold text-[#4B4768]">Board drag</p>
+          <div className="inline-flex overflow-hidden rounded-full border border-[#E3DACA] bg-white" role="group" aria-label="Board drag mode">
+            <button
+              type="button"
+              aria-pressed={!moveMode}
+              onClick={() => setMoveMode(false)}
+              className={`inline-flex min-h-[44px] items-center px-4 text-xs font-bold ${!moveMode ? 'bg-[#2B2A6B] text-white' : 'text-[#1E1B3A]'}`}
+            >
+              Draw
+            </button>
+            <button
+              type="button"
+              aria-pressed={moveMode}
+              onClick={() => setMoveMode(true)}
+              className={`inline-flex min-h-[44px] items-center gap-1 px-4 text-xs font-bold ${moveMode ? 'bg-[#2B2A6B] text-white' : 'text-[#1E1B3A]'}`}
+            >
+              <Move className="h-4 w-4" aria-hidden="true" />
+              Move
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {focusLine && !solved ? (
+        <p className="rounded-2xl border border-[#E3DACA] bg-white px-3 py-2 text-sm text-[#1E1B3A]" role="status" data-testid="line-focus">
+          {lineFocusText(puzzle, board.marks, focusLine)}
+        </p>
+      ) : null}
+
       <PuzzleBoard
         puzzle={puzzle}
         marks={board.marks}
         tool={prefs.tool}
         solved={solved}
         highlight={highlight}
-        highlightLine={hint?.line ?? null}
+        highlightLine={hint?.line ?? focusLine}
+        focusLine={focusLine}
+        onFocusLine={(line) => setFocusLine((cur) => (cur && line && cur.axis === line.axis && cur.index === line.index ? null : line))}
         zoom={zoom}
         moveMode={moveMode}
         onStroke={handleStroke}
@@ -397,27 +433,6 @@ export function PlayScreen({ puzzle, kind, boardId, label, today, onStatsChange 
                 {zoom ? <ZoomOut className="h-4 w-4" aria-hidden="true" /> : <ZoomIn className="h-4 w-4" aria-hidden="true" />}
                 {zoom ? 'Zoom out' : '2× zoom'}
               </button>
-            ) : null}
-            {n > 5 ? (
-              <div className="inline-flex overflow-hidden rounded-full border border-[#E3DACA] bg-white" role="group" aria-label="Board drag mode">
-                <button
-                  type="button"
-                  aria-pressed={!moveMode}
-                  onClick={() => setMoveMode(false)}
-                  className={`inline-flex min-h-[44px] items-center px-4 text-xs font-bold ${!moveMode ? 'bg-[#2B2A6B] text-white' : 'text-[#1E1B3A]'}`}
-                >
-                  Draw
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={moveMode}
-                  onClick={() => setMoveMode(true)}
-                  className={`inline-flex min-h-[44px] items-center gap-1 px-4 text-xs font-bold ${moveMode ? 'bg-[#2B2A6B] text-white' : 'text-[#1E1B3A]'}`}
-                >
-                  <Move className="h-4 w-4" aria-hidden="true" />
-                  Move
-                </button>
-              </div>
             ) : null}
           </div>
           <p className="text-xs leading-relaxed text-[#4B4768]">
