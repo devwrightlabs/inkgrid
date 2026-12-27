@@ -155,13 +155,76 @@ export interface PiSession {
   accessToken: string;
 }
 
+const SIGNOUT_MARKER_KEY = 'inkgrid.pi.signout';
+const SIGNOUT_SEEN_KEY = 'inkgrid.pi.signoutSeen';
+export const AUTH_CHANNEL = 'inkgrid-auth';
+
 function clearPiSessionStorage() {
   try {
     session()?.removeItem(SESSION_KEY);
     session()?.removeItem(SESSION_TOKEN_KEY);
+    session()?.removeItem(SIGNOUT_SEEN_KEY);
   } catch {
     /* ignore */
   }
+}
+
+/** Shared sign-out marker. It is an opaque id, never a token or username. Empty when nobody has signed out. */
+export function readSignOutMarker(): string {
+  try {
+    return local()?.getItem(SIGNOUT_MARKER_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function readSeenSignOut(): string {
+  try {
+    return session()?.getItem(SIGNOUT_SEEN_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function rememberSignOutMarker() {
+  try {
+    session()?.setItem(SIGNOUT_SEEN_KEY, readSignOutMarker());
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * True when this tab's saved sign-in was copied or saved before the latest sign-out
+ * in any tab. A tab opened from a signed-in tab copies sessionStorage, including
+ * the marker it last saw, so a later sign-out elsewhere makes the copy stale.
+ */
+export function sessionSignedOutElsewhere(): boolean {
+  return readSeenSignOut() !== readSignOutMarker();
+}
+
+/** Record a sign-out for every tab and tell open tabs to clear their own session copy. */
+export function recordSharedSignOut() {
+  const marker = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  try {
+    local()?.setItem(SIGNOUT_MARKER_KEY, marker);
+  } catch {
+    /* ignore */
+  }
+  rememberSignOutMarker();
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel(AUTH_CHANNEL);
+      ch.postMessage({ type: 'signout' });
+      ch.close();
+    }
+  } catch {
+    /* storage events still reach other open tabs */
+  }
+}
+
+export function isSharedSignOutStorageKey(key: string | null): boolean {
+  return key === SIGNOUT_MARKER_KEY;
 }
 
 /**
@@ -181,6 +244,11 @@ export function loadPiSession(): PiSession | null {
     if (u || token) clearPiSessionStorage();
     return null;
   }
+  // A sign-out in another tab happened after this tab's copy was saved. Drop the copied token.
+  if (sessionSignedOutElsewhere()) {
+    clearPiSessionStorage();
+    return null;
+  }
   return { user: { uid: u.uid, username: u.username }, accessToken: token };
 }
 
@@ -190,6 +258,8 @@ export function savePiSession(user: PiUser, accessToken: string) {
     return;
   }
   write(session(), SESSION_KEY, { uid: user.uid, username: user.username });
+  // Tie this tab's sign-in to the latest shared sign-out so signing in again after a sign-out sticks.
+  rememberSignOutMarker();
   try {
     session()?.setItem(SESSION_TOKEN_KEY, accessToken);
   } catch {

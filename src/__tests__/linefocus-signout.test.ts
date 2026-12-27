@@ -73,7 +73,7 @@ test('Line Focus calls a line complete only when the filled runs match the clues
         if (g < c.length - 1) marks[r][i++] = 2; // gap between groups
       }
       const text = lineFocusText(puzzle, marks, { axis: 'row', index: r });
-      assert.match(text, /all \d+ filled cells are marked/);
+      assert.match(text, /may still be in the wrong places/);
       checked++;
     }
   }

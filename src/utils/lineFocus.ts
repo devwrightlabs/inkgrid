@@ -27,8 +27,8 @@ function sameRuns(a: number[], b: number[]): boolean {
 /**
  * Line Focus: tapping a row or column clue pins that line and reports progress
  * from the clues and the player's own marks only. It never reads the hidden picture.
- * A line is only called complete when the filled runs match the clues, not merely
- * when the filled count matches.
+ * Matching filled runs only means the group lengths match the clues. The groups can
+ * still sit in the wrong places, so the message never says the line is finished.
  */
 export function lineFocusText(puzzle: Puzzle, marks: Mark[][], line: LineRef): string {
   const n = puzzle.size;
@@ -51,7 +51,12 @@ export function lineFocusText(puzzle: Puzzle, marks: Mark[][], line: LineRef): s
   const left = needed - filled;
   if (left === 0) {
     if (sameRuns(filledRuns(cells), clues)) {
-      return name + ' (' + clueText + '): all ' + needed + ' filled cells are marked. Cross any cells still empty in this line.';
+      return (
+        name +
+        ' (' +
+        clueText +
+        '): the filled groups match the clue lengths, but they may still be in the wrong places. This does not confirm the line is finished.'
+      );
     }
     return (
       name +
