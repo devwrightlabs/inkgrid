@@ -5,7 +5,7 @@ import { dailyMini, dayNumber, utcDateKey } from '../utils/game';
 import { colClues, rowClues } from '../utils/nonogram';
 import { signInWithPi, type PiUser } from '../utils/piSdk';
 
-export function HomePage({ user, onSignedIn }: { user: PiUser | null; onSignedIn: (u: PiUser, accessToken: string) => void }) {
+export function HomePage({ user, onSignedIn, onSignOut, authGeneration }: { user: PiUser | null; onSignedIn: (u: PiUser, accessToken: string, startedAt: number) => void; onSignOut: () => void; authGeneration: () => number }) {
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const today = utcDateKey();
@@ -16,9 +16,10 @@ export function HomePage({ user, onSignedIn }: { user: PiUser | null; onSignedIn
   async function handleSignIn() {
     setSigningIn(true);
     setAuthError(null);
+    const startedAt = authGeneration();
     try {
       const res = await signInWithPi();
-      onSignedIn(res.user, res.accessToken);
+      onSignedIn(res.user, res.accessToken, startedAt);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Pi sign-in did not finish.');
     } finally {
@@ -41,6 +42,15 @@ export function HomePage({ user, onSignedIn }: { user: PiUser | null; onSignedIn
           <Link to="/daily" className="inline-flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-[#2B2A6B] px-4 text-sm font-extrabold text-white">
             Play today's puzzle (@{user.username})
           </Link>
+        ) : null}
+        {user ? (
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-2xl border border-[#D6D1F0] bg-white px-4 text-sm font-bold text-[#2B2A6B]"
+          >
+            Sign out
+          </button>
         ) : (
           <button
             type="button"
