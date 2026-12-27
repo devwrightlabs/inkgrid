@@ -5,9 +5,30 @@ export interface LineRef {
   index: number;
 }
 
+/** Runs of filled cells in the player's own marks. Unknown and crossed cells both end a run. */
+export function filledRuns(cells: Mark[]): number[] {
+  const runs: number[] = [];
+  let run = 0;
+  for (const m of cells) {
+    if (m === 1) run++;
+    else if (run) {
+      runs.push(run);
+      run = 0;
+    }
+  }
+  if (run) runs.push(run);
+  return runs;
+}
+
+function sameRuns(a: number[], b: number[]): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
 /**
  * Line Focus: tapping a row or column clue pins that line and reports progress
  * from the clues and the player's own marks only. It never reads the hidden picture.
+ * A line is only called complete when the filled runs match the clues, not merely
+ * when the filled count matches.
  */
 export function lineFocusText(puzzle: Puzzle, marks: Mark[][], line: LineRef): string {
   const n = puzzle.size;
@@ -29,7 +50,17 @@ export function lineFocusText(puzzle: Puzzle, marks: Mark[][], line: LineRef): s
   }
   const left = needed - filled;
   if (left === 0) {
-    return name + ' (' + clueText + '): all ' + needed + ' filled cells are marked. Cross any cells still empty in this line.';
+    if (sameRuns(filledRuns(cells), clues)) {
+      return name + ' (' + clueText + '): all ' + needed + ' filled cells are marked. Cross any cells still empty in this line.';
+    }
+    return (
+      name +
+      ' (' +
+      clueText +
+      '): ' +
+      filled +
+      ' cells are filled, but the filled groups do not match the clues yet. Check the gaps between groups, and move or clear fills that are in the wrong place.'
+    );
   }
   return (
     name +

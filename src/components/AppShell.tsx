@@ -11,7 +11,7 @@ const NAV_ITEMS = [
   { to: '/stats', label: 'Streaks', icon: Trophy },
 ];
 
-export function AppShell({ user, children }: { user: PiUser | null; children: ReactNode }) {
+export function AppShell({ user, onSignOut, children }: { user: PiUser | null; onSignOut: () => void; children: ReactNode }) {
   const { pathname } = useLocation();
   return (
     <div className="min-h-dvh bg-[#E9E2F2] sm:py-4">
@@ -25,9 +25,18 @@ export function AppShell({ user, children }: { user: PiUser | null; children: Re
             </div>
           </Link>
           {user ? (
-            <span className="inline-flex min-h-[36px] max-w-[140px] items-center truncate rounded-full border border-[#D6D1F0] bg-[#EEEBFA] px-3 text-xs font-bold text-[#2B2A6B]">
-              @{user.username}
-            </span>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="inline-flex min-h-[36px] max-w-[96px] items-center truncate rounded-full border border-[#D6D1F0] bg-[#EEEBFA] px-3 text-xs font-bold text-[#2B2A6B]">
+                @{user.username}
+              </span>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#D6D1F0] bg-white px-2.5 text-xs font-bold text-[#2B2A6B]"
+              >
+                Sign out
+              </button>
+            </div>
           ) : null}
         </header>
         <main className="flex-1 px-4 pb-28 pt-4">{children}</main>
