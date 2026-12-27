@@ -94,22 +94,21 @@ export async function signInWithPi(): Promise<{ user: PiUser; accessToken: strin
     }),
   ]);
   // Server-side verification: the Pages Worker checks the token with Pi Platform GET /v2/me.
+  // Fail closed: only the server-verified user is accepted. If /api/auth/pi is unreachable
+  // or missing, verifyPiAccessToken throws instead of trusting the client-side user.
   const verified = await verifyPiAccessToken(auth.accessToken);
-  return {
-    user: verified ?? {
-      uid: auth.user.uid,
-      username: auth.user.username,
-    },
-    accessToken: auth.accessToken,
-  };
+  return { user: verified, accessToken: auth.accessToken };
 }
 
 /**
  * POST the Pi accessToken to /api/auth/pi for server-side verification.
- * Returns the verified user, or null when the endpoint is unavailable (plain vite dev).
- * Throws when the server rejects the token (401) or verification fails (502).
+ * Returns the verified user.
+ * Throws when the endpoint is unreachable or missing (network error, 404, 405), when the server
+ * rejects the token (401), or when verification fails (502). Sign-in never falls back to the
+ * unverified client-side user.
  */
-export async function verifyPiAccessToken(accessToken: string): Promise<PiUser | null> {
+export async function verifyPiAccessToken(accessToken: string): Promise<PiUser> {
+  const unavailable = 'Pi sign-in could not be verified right now. Please try Sign in with Pi again in a moment.';
   let res: Response;
   try {
     res = await fetch('/api/auth/pi', {
@@ -118,9 +117,9 @@ export async function verifyPiAccessToken(accessToken: string): Promise<PiUser |
       body: JSON.stringify({ accessToken }),
     });
   } catch {
-    return null;
+    throw new Error(unavailable);
   }
-  if (res.status === 404 || res.status === 405) return null;
+  if (res.status === 404 || res.status === 405) throw new Error(unavailable);
   const data = (await res.json().catch(() => null)) as
     | { verified?: boolean; user?: { uid?: string; username?: string } }
     | null;
