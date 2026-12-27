@@ -12,12 +12,14 @@ interface Props {
   zoom: boolean;
   /** Move mode: dragging anywhere on the board, including on cells, pans it instead of painting. */
   moveMode?: boolean;
+  focusLine?: { axis: 'row' | 'col'; index: number } | null;
+  onFocusLine?: (line: { axis: 'row' | 'col'; index: number }) => void;
   onStroke: (cells: { r: number; c: number }[], kind: 'tap' | 'drag') => void;
 }
 
 const BIG = 46; // zoomed cell size for 8×8 and 10×10, keeps every cell >= 44px
 
-export function PuzzleBoard({ puzzle, marks, tool, solved, highlight = [], highlightLine = null, zoom, moveMode = false, onStroke }: Props) {
+export function PuzzleBoard({ puzzle, marks, tool, solved, highlight = [], highlightLine = null, zoom, moveMode = false, focusLine = null, onFocusLine, onStroke }: Props) {
   const n = puzzle.size;
   const rows = rowClues(puzzle);
   const cols = colClues(puzzle);
@@ -27,6 +29,8 @@ export function PuzzleBoard({ puzzle, marks, tool, solved, highlight = [], highl
   const [fit, setFit] = useState(52);
   const stroke = useRef<{ cells: { r: number; c: number }[]; moved: boolean; id: number } | null>(null);
   const hl = new Set(highlight.map((h) => h.r + ',' + h.c));
+  const focused = (r: number, c: number) =>
+    Boolean(focusLine && ((focusLine.axis === 'row' && focusLine.index === r) || (focusLine.axis === 'col' && focusLine.index === c)));
 
   const scrollable = n > 5;
   const moving = scrollable && moveMode && !solved;
@@ -50,7 +54,7 @@ export function PuzzleBoard({ puzzle, marks, tool, solved, highlight = [], highl
   }, [scrollable, n, maxRowClues]);
 
   const clueW = scrollable ? Math.max(44, 13 * maxRowClues + 10) : Math.min(64, 14 * maxRowClues + 10);
-  const clueH = Math.max(40, 16 * maxColClues + 8);
+  const clueH = Math.max(44, 16 * maxColClues + 8);
 
   function cellFromPoint(x: number, y: number) {
     const el = document.elementFromPoint(x, y) as HTMLElement | null;
@@ -126,30 +130,38 @@ export function PuzzleBoard({ puzzle, marks, tool, solved, highlight = [], highl
         >
           <div aria-hidden="true" className={scrollable ? 'sticky left-0 top-0 z-20 bg-white' : ''} />
           {cols.map((clue, c) => (
-            <div
+            <button
               key={'c' + c}
-              className={`${scrollable ? 'sticky top-0 z-10 bg-white ' : ''}flex flex-col items-center justify-end pb-1 text-[13px] font-bold leading-[16px] ${
+              type="button"
+              disabled={solved || !onFocusLine}
+              onClick={() => onFocusLine?.({ axis: 'col', index: c })}
+              aria-pressed={focusLine?.axis === 'col' && focusLine.index === c}
+              className={`${scrollable ? 'sticky top-0 z-10 bg-white ' : ''}flex min-h-[44px] min-w-[44px] flex-col items-center justify-end pb-1 text-[13px] font-bold leading-[16px] ${
                 colDone[c] ? 'text-[#B3AB9C] line-through decoration-1' : 'text-[#1E1B3A]'
-              } ${highlightLine?.axis === 'col' && highlightLine.index === c ? 'rounded-lg bg-[#FFE3D6]' : ''}`}
-              aria-label={'Column ' + (c + 1) + ' clues ' + (clue.filter(Boolean).join(' ') || '0')}
+              } ${(highlightLine?.axis === 'col' && highlightLine.index === c) || (focusLine?.axis === 'col' && focusLine.index === c) ? 'rounded-lg bg-[#FFE3D6]' : ''}`}
+              aria-label={'Focus column ' + (c + 1) + ', clues ' + (clue.filter(Boolean).join(' ') || '0')}
             >
               {(clue.filter(Boolean).length ? clue.filter(Boolean) : [0]).map((v, i) => (
                 <span key={i}>{v}</span>
               ))}
-            </div>
+            </button>
           ))}
           {marks.map((row, r) => (
             <RowFragment key={'r' + r}>
-              <div
-                className={`${scrollable ? 'sticky left-0 z-10 bg-white ' : ''}flex items-center justify-end gap-1 pr-1.5 text-[13px] font-bold ${
+              <button
+                type="button"
+                disabled={solved || !onFocusLine}
+                onClick={() => onFocusLine?.({ axis: 'row', index: r })}
+                aria-pressed={focusLine?.axis === 'row' && focusLine.index === r}
+                className={`${scrollable ? 'sticky left-0 z-10 bg-white ' : ''}flex min-h-[44px] min-w-[44px] items-center justify-end gap-1 pr-1.5 text-[13px] font-bold ${
                   rowDone[r] ? 'text-[#B3AB9C] line-through decoration-1' : 'text-[#1E1B3A]'
-                } ${highlightLine?.axis === 'row' && highlightLine.index === r ? 'rounded-lg bg-[#FFE3D6]' : ''}`}
-                aria-label={'Row ' + (r + 1) + ' clues ' + (rows[r].filter(Boolean).join(' ') || '0')}
+                } ${(highlightLine?.axis === 'row' && highlightLine.index === r) || (focusLine?.axis === 'row' && focusLine.index === r) ? 'rounded-lg bg-[#FFE3D6]' : ''}`}
+                aria-label={'Focus row ' + (r + 1) + ', clues ' + (rows[r].filter(Boolean).join(' ') || '0')}
               >
                 {(rows[r].filter(Boolean).length ? rows[r].filter(Boolean) : [0]).map((v, i) => (
                   <span key={i}>{v}</span>
                 ))}
-              </div>
+              </button>
               {row.map((m, c) => {
                 const thick = (c + 1) % 5 === 0 && c !== n - 1;
                 const thickR = (r + 1) % 5 === 0 && r !== n - 1;
@@ -175,7 +187,7 @@ export function PuzzleBoard({ puzzle, marks, tool, solved, highlight = [], highl
                     className={`relative flex items-center justify-center border-[#CFC3B0] p-0 ${thick ? 'border-r-2 border-r-[#8E86A8]' : 'border-r'} ${
                       thickR ? 'border-b-2 border-b-[#8E86A8]' : 'border-b'
                     } ${c === 0 ? 'border-l' : ''} ${r === 0 ? 'border-t' : ''} ${
-                      hl.has(r + ',' + c) ? 'bg-[#FFE3D6] ring-2 ring-inset ring-[#E4572E]' : 'bg-[#FFFDF9]'
+                      hl.has(r + ',' + c) ? 'bg-[#FFE3D6] ring-2 ring-inset ring-[#E4572E]' : focused(r, c) ? 'bg-[#FFF1EA]' : 'bg-[#FFFDF9]'
                     }`}
                     style={{ width: cell, height: cell, touchAction: moving ? 'pan-x pan-y' : 'none' }}
                   >

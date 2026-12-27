@@ -128,3 +128,19 @@ export async function verifyPiAccessToken(accessToken: string): Promise<PiUser> 
   }
   throw new Error('We could not verify your Pi sign-in. Please try signing in with Pi again.');
 }
+
+/**
+ * Re-verify a saved Pi sign-in with the server on reload.
+ * Fail closed: missing token, network errors, and rejected tokens all return null
+ * and the caller must clear the saved session. Never returns the stored username unverified.
+ */
+export async function reverifyPiSession(
+  saved: { user: PiUser; accessToken: string } | null
+): Promise<PiUser | null> {
+  if (!saved || !saved.accessToken) return null;
+  try {
+    return await verifyPiAccessToken(saved.accessToken);
+  } catch {
+    return null;
+  }
+}

@@ -7,6 +7,7 @@ const STATS_KEY = 'inkgrid.stats.v1';
 const PREFS_KEY = 'inkgrid.prefs.v1';
 const BOARD_PREFIX = 'inkgrid.board.v1.';
 const SESSION_KEY = 'inkgrid.pi.user';
+const SESSION_TOKEN_KEY = 'inkgrid.pi.token';
 
 export interface Prefs {
   strict: boolean;
@@ -149,19 +150,63 @@ export function clearBoard(kind: string, id: string) {
   }
 }
 
-export function loadPiUser(): PiUser | null {
+export interface PiSession {
+  user: PiUser;
+  accessToken: string;
+}
+
+function clearPiSessionStorage() {
+  try {
+    session()?.removeItem(SESSION_KEY);
+    session()?.removeItem(SESSION_TOKEN_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * Saved sign-in for this tab. A username alone is not enough to restore sign-in:
+ * the access token must be present so the server can re-verify it on reload.
+ * Older records that stored only the user are discarded.
+ */
+export function loadPiSession(): PiSession | null {
   const u = read<PiUser>(session(), SESSION_KEY);
-  return u && typeof u.uid === 'string' && typeof u.username === 'string' ? u : null;
+  let token: string | null = null;
+  try {
+    token = session()?.getItem(SESSION_TOKEN_KEY) ?? null;
+  } catch {
+    token = null;
+  }
+  if (!u || typeof u.uid !== 'string' || typeof u.username !== 'string' || !token || token.length > 4096) {
+    if (u || token) clearPiSessionStorage();
+    return null;
+  }
+  return { user: { uid: u.uid, username: u.username }, accessToken: token };
+}
+
+export function savePiSession(user: PiUser, accessToken: string) {
+  if (!accessToken || accessToken.length > 4096) {
+    clearPiSessionStorage();
+    return;
+  }
+  write(session(), SESSION_KEY, { uid: user.uid, username: user.username });
+  try {
+    session()?.setItem(SESSION_TOKEN_KEY, accessToken);
+  } catch {
+    // If the token cannot be stored, do not keep a username that reload could not re-verify.
+    clearPiSessionStorage();
+  }
+}
+
+export function clearPiSession() {
+  clearPiSessionStorage();
+}
+
+/** @deprecated Use loadPiSession. Kept so older imports fail closed instead of restoring a username. */
+export function loadPiUser(): PiUser | null {
+  return null;
 }
 
 export function savePiUser(user: PiUser | null) {
-  if (!user) {
-    try {
-      session()?.removeItem(SESSION_KEY);
-    } catch {
-      /* ignore */
-    }
-    return;
-  }
-  write(session(), SESSION_KEY, user);
+  if (!user) clearPiSessionStorage();
 }
