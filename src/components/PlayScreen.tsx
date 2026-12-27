@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Compass, Eraser, Lightbulb, Share2, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
+import { Compass, Eraser, Lightbulb, Move, Share2, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
 import { PuzzleBoard } from '../components/PuzzleBoard';
 import { solutionGrid, type Mark, type Puzzle } from '../utils/nonogram';
 import {
@@ -43,6 +43,7 @@ export function PlayScreen({ puzzle, kind, boardId, label, today, onStatsChange 
   const [loaded, setLoaded] = useState(false);
   const [hint, setHint] = useState<CompassHint | null>(null);
   const [zoom, setZoom] = useState(false);
+  const [moveMode, setMoveMode] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [shareMsg, setShareMsg] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -326,6 +327,7 @@ export function PlayScreen({ puzzle, kind, boardId, label, today, onStatsChange 
         highlight={highlight}
         highlightLine={hint?.line ?? null}
         zoom={zoom}
+        moveMode={moveMode}
         onStroke={handleStroke}
       />
 
@@ -395,6 +397,27 @@ export function PlayScreen({ puzzle, kind, boardId, label, today, onStatsChange 
                 {zoom ? <ZoomOut className="h-4 w-4" aria-hidden="true" /> : <ZoomIn className="h-4 w-4" aria-hidden="true" />}
                 {zoom ? 'Zoom out' : '2× zoom'}
               </button>
+            ) : null}
+            {n > 5 ? (
+              <div className="inline-flex overflow-hidden rounded-full border border-[#E3DACA] bg-white" role="group" aria-label="Board drag mode">
+                <button
+                  type="button"
+                  aria-pressed={!moveMode}
+                  onClick={() => setMoveMode(false)}
+                  className={`inline-flex min-h-[44px] items-center px-4 text-xs font-bold ${!moveMode ? 'bg-[#2B2A6B] text-white' : 'text-[#1E1B3A]'}`}
+                >
+                  Draw
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={moveMode}
+                  onClick={() => setMoveMode(true)}
+                  className={`inline-flex min-h-[44px] items-center gap-1 px-4 text-xs font-bold ${moveMode ? 'bg-[#2B2A6B] text-white' : 'text-[#1E1B3A]'}`}
+                >
+                  <Move className="h-4 w-4" aria-hidden="true" />
+                  Move
+                </button>
+              </div>
             ) : null}
           </div>
           <p className="text-xs leading-relaxed text-[#4B4768]">

@@ -95,13 +95,41 @@ export function boardKey(kind: string, id: string): string {
   return BOARD_PREFIX + kind + '.' + id;
 }
 
+/**
+ * Keep only undo entries that are safe to replay. A damaged entry (missing cells, out-of-range
+ * coordinates, or an unknown previous mark) is dropped so tapping Undo can never throw.
+ */
+export function sanitizeHistory(history: unknown, size: number): SavedBoard['history'] {
+  if (!Array.isArray(history)) return [];
+  const out: SavedBoard['history'] = [];
+  for (const entry of history.slice(-500)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const e = entry as { cells?: unknown; label?: unknown };
+    if (!Array.isArray(e.cells)) continue;
+    const cells: { r: number; c: number; prev: Mark }[] = [];
+    let valid = true;
+    for (const cell of e.cells) {
+      if (!cell || typeof cell !== 'object') { valid = false; break; }
+      const { r, c, prev } = cell as { r?: unknown; c?: unknown; prev?: unknown };
+      if (!Number.isInteger(r) || !Number.isInteger(c)) { valid = false; break; }
+      const rr = r as number, cc = c as number;
+      if (rr < 0 || cc < 0 || rr >= size || cc >= size) { valid = false; break; }
+      if (prev !== 0 && prev !== 1 && prev !== 2) { valid = false; break; }
+      cells.push({ r: rr, c: cc, prev: prev as Mark });
+    }
+    if (!valid || cells.length === 0) continue;
+    out.push({ cells, label: typeof e.label === 'string' ? e.label : 'move' });
+  }
+  return out;
+}
+
 export function loadBoard(kind: string, id: string, size: number): SavedBoard | null {
   const b = read<SavedBoard>(local(), boardKey(kind, id));
   if (!b || !Array.isArray(b.marks) || b.marks.length !== size) return null;
   if (!b.marks.every((row) => Array.isArray(row) && row.length === size && row.every((v) => v === 0 || v === 1 || v === 2))) return null;
   return {
     marks: b.marks,
-    history: Array.isArray(b.history) ? b.history : [],
+    history: sanitizeHistory(b.history, size),
     elapsed: typeof b.elapsed === 'number' ? b.elapsed : 0,
     hints: typeof b.hints === 'number' ? b.hints : 0,
     mistakes: typeof b.mistakes === 'number' ? b.mistakes : 0,

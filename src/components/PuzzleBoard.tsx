@@ -10,12 +10,14 @@ interface Props {
   highlight?: { r: number; c: number }[];
   highlightLine?: { axis: 'row' | 'col'; index: number } | null;
   zoom: boolean;
+  /** Move mode: dragging anywhere on the board, including on cells, pans it instead of painting. */
+  moveMode?: boolean;
   onStroke: (cells: { r: number; c: number }[], kind: 'tap' | 'drag') => void;
 }
 
 const BIG = 46; // zoomed cell size for 8×8 and 10×10, keeps every cell >= 44px
 
-export function PuzzleBoard({ puzzle, marks, tool, solved, highlight = [], highlightLine = null, zoom, onStroke }: Props) {
+export function PuzzleBoard({ puzzle, marks, tool, solved, highlight = [], highlightLine = null, zoom, moveMode = false, onStroke }: Props) {
   const n = puzzle.size;
   const rows = rowClues(puzzle);
   const cols = colClues(puzzle);
@@ -27,6 +29,8 @@ export function PuzzleBoard({ puzzle, marks, tool, solved, highlight = [], highl
   const hl = new Set(highlight.map((h) => h.r + ',' + h.c));
 
   const scrollable = n > 5;
+  const moving = scrollable && moveMode && !solved;
+  const panTouch = scrollable ? 'pan-x pan-y' : 'none';
   const cell = scrollable ? (zoom ? BIG + 10 : BIG) : fit;
 
   useEffect(() => {
@@ -58,7 +62,7 @@ export function PuzzleBoard({ puzzle, marks, tool, solved, highlight = [], highl
   }
 
   function onPointerDown(e: React.PointerEvent) {
-    if (solved) return;
+    if (solved || moving) return;
     const c = cellFromPoint(e.clientX, e.clientY);
     if (!c) return;
     stroke.current = { cells: [c], moved: false, id: e.pointerId };
@@ -86,7 +90,7 @@ export function PuzzleBoard({ puzzle, marks, tool, solved, highlight = [], highl
   function onPointerUp(e: React.PointerEvent) {
     const s = stroke.current;
     stroke.current = null;
-    if (!s || s.id !== e.pointerId) return;
+    if (!s || s.id !== e.pointerId || moving) return;
     if (!s.moved) onStroke([s.cells[0]], 'tap');
     else onStroke(s.cells, 'drag');
   }
@@ -100,7 +104,8 @@ export function PuzzleBoard({ puzzle, marks, tool, solved, highlight = [], highl
     <div ref={wrapRef} className="w-full">
       <div
         className={scrollable ? 'max-w-full overflow-auto rounded-2xl border border-[#E3DACA] bg-white p-1' : ''}
-        style={scrollable ? { maxHeight: '62dvh' } : undefined}
+        style={scrollable ? { maxHeight: '62dvh', touchAction: panTouch, WebkitOverflowScrolling: 'touch' } : undefined}
+        data-move-mode={moving ? 'on' : 'off'}
         data-testid="board-scroll"
       >
         <div
@@ -119,11 +124,11 @@ export function PuzzleBoard({ puzzle, marks, tool, solved, highlight = [], highl
             stroke.current = null;
           }}
         >
-          <div aria-hidden="true" />
+          <div aria-hidden="true" className={scrollable ? 'sticky left-0 top-0 z-20 bg-white' : ''} />
           {cols.map((clue, c) => (
             <div
               key={'c' + c}
-              className={`flex flex-col items-center justify-end pb-1 text-[13px] font-bold leading-[16px] ${
+              className={`${scrollable ? 'sticky top-0 z-10 bg-white ' : ''}flex flex-col items-center justify-end pb-1 text-[13px] font-bold leading-[16px] ${
                 colDone[c] ? 'text-[#B3AB9C] line-through decoration-1' : 'text-[#1E1B3A]'
               } ${highlightLine?.axis === 'col' && highlightLine.index === c ? 'rounded-lg bg-[#FFE3D6]' : ''}`}
               aria-label={'Column ' + (c + 1) + ' clues ' + (clue.filter(Boolean).join(' ') || '0')}
@@ -136,7 +141,7 @@ export function PuzzleBoard({ puzzle, marks, tool, solved, highlight = [], highl
           {marks.map((row, r) => (
             <RowFragment key={'r' + r}>
               <div
-                className={`flex items-center justify-end gap-1 pr-1.5 text-[13px] font-bold ${
+                className={`${scrollable ? 'sticky left-0 z-10 bg-white ' : ''}flex items-center justify-end gap-1 pr-1.5 text-[13px] font-bold ${
                   rowDone[r] ? 'text-[#B3AB9C] line-through decoration-1' : 'text-[#1E1B3A]'
                 } ${highlightLine?.axis === 'row' && highlightLine.index === r ? 'rounded-lg bg-[#FFE3D6]' : ''}`}
                 aria-label={'Row ' + (r + 1) + ' clues ' + (rows[r].filter(Boolean).join(' ') || '0')}
@@ -157,6 +162,10 @@ export function PuzzleBoard({ puzzle, marks, tool, solved, highlight = [], highl
                     role="gridcell"
                     aria-label={label}
                     disabled={solved}
+                    onClick={() => {
+                      // In Move mode a tap still marks the cell; only drags pan the board.
+                      if (moving) onStroke([{ r, c }], 'tap');
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
@@ -168,7 +177,7 @@ export function PuzzleBoard({ puzzle, marks, tool, solved, highlight = [], highl
                     } ${c === 0 ? 'border-l' : ''} ${r === 0 ? 'border-t' : ''} ${
                       hl.has(r + ',' + c) ? 'bg-[#FFE3D6] ring-2 ring-inset ring-[#E4572E]' : 'bg-[#FFFDF9]'
                     }`}
-                    style={{ width: cell, height: cell, touchAction: 'none' }}
+                    style={{ width: cell, height: cell, touchAction: moving ? 'pan-x pan-y' : 'none' }}
                   >
                     {m === 1 ? (
                       <span
@@ -188,8 +197,10 @@ export function PuzzleBoard({ puzzle, marks, tool, solved, highlight = [], highl
         </div>
       </div>
       {scrollable && !solved ? (
-        <p className="mt-2 text-xs text-[#4B4768]">
-          Cells are {cell}px. Drag across a row or column to paint with the {tool === 'fill' ? 'Fill' : 'Cross'} tool. Scroll the board to reach every cell.
+        <p className="mt-2 text-xs text-[#4B4768]" data-testid="board-help">
+          {moving
+            ? 'Move mode is on. Drag anywhere on the board, even on a cell, to scroll. Tap a cell to mark it. Switch to Draw to paint across a row or column.'
+            : 'Cells are ' + cell + 'px. Drag across a row or column to paint with the ' + (tool === 'fill' ? 'Fill' : 'Cross') + ' tool. To scroll the board, turn on Move and drag anywhere.'}
         </p>
       ) : null}
     </div>

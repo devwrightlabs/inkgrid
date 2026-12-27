@@ -59,7 +59,14 @@ export function undo(board: Board): Board {
   const last = board.history[board.history.length - 1];
   if (!last) return board;
   const marks = cloneMarks(board.marks);
-  for (const cell of last.cells) marks[cell.r][cell.c] = cell.prev;
+  // Skip damaged entries instead of throwing, so Undo always leaves the board usable.
+  if (Array.isArray(last.cells)) {
+    for (const cell of last.cells) {
+      if (!cell || !Number.isInteger(cell.r) || !Number.isInteger(cell.c)) continue;
+      if (!marks[cell.r] || marks[cell.r][cell.c] === undefined) continue;
+      if (cell.prev === 0 || cell.prev === 1 || cell.prev === 2) marks[cell.r][cell.c] = cell.prev;
+    }
+  }
   return { marks, history: board.history.slice(0, -1) };
 }
 
@@ -157,20 +164,46 @@ export function logicCompass(p: Puzzle, marks: Mark[][]): CompassHint {
     return { kind: 'conflict', message: 'Some marks contradict the clues. Try Undo.', cells: [] };
   }
 
-  // Prefer a row or column that settles the most cells in one deduction.
+  // Prefer a row or column whose OWN clues, applied to the current marks, settle the most cells.
+  // Using only that line's single-line result keeps the explanation ("from its clues") true for
+  // every highlighted cell. Cells that need rows and columns combined are explained separately.
   let best: CompassHint | null = null;
   for (let r = 0; r < n; r++) {
+    const next = solveLine(n, rows[r], marks[r]);
+    if (!next) continue;
     const cells: CompassHint['cells'] = [];
-    for (let c = 0; c < n; c++) if (marks[r][c] === 0 && solved.grid[r][c] !== 0) cells.push({ r, c, value: solved.grid[r][c] });
+    for (let c = 0; c < n; c++) if (marks[r][c] === 0 && next[c] !== 0) cells.push({ r, c, value: next[c] });
     if (cells.length && (!best || cells.length > best.cells.length)) {
       best = { kind: 'deduction', message: describe('Row', r, cells), cells, line: { axis: 'row', index: r } };
     }
   }
   for (let c = 0; c < n; c++) {
+    const col = marks.map((row) => row[c]);
+    const next = solveLine(n, cols[c], col);
+    if (!next) continue;
     const cells: CompassHint['cells'] = [];
-    for (let r = 0; r < n; r++) if (marks[r][c] === 0 && solved.grid[r][c] !== 0) cells.push({ r, c, value: solved.grid[r][c] });
+    for (let r = 0; r < n; r++) if (marks[r][c] === 0 && next[r] !== 0) cells.push({ r, c, value: next[r] });
     if (cells.length && (!best || cells.length > best.cells.length)) {
       best = { kind: 'deduction', message: describe('Column', c, cells), cells, line: { axis: 'col', index: c } };
+    }
+  }
+  if (!best) {
+    // No single line settles a cell, but full line logic may still settle some by combining lines.
+    const cells: CompassHint['cells'] = [];
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      if (marks[r][c] === 0 && solved.grid[r][c] !== 0) cells.push({ r, c, value: solved.grid[r][c] });
+    }
+    if (cells.length) {
+      const fills = cells.filter((c) => c.value === 1).length;
+      const crosses = cells.filter((c) => c.value === 2).length;
+      const parts: string[] = [];
+      if (fills) parts.push(fills + (fills === 1 ? ' cell must be filled' : ' cells must be filled'));
+      if (crosses) parts.push(crosses + (crosses === 1 ? ' cell must be empty' : ' cells must be empty'));
+      best = {
+        kind: 'deduction',
+        message: 'Combining rows and columns: ' + parts.join(' and ') + '. No single line shows this alone, so follow the highlighted cells.',
+        cells,
+      };
     }
   }
   if (best) return best;
