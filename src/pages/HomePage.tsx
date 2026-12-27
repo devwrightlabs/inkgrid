@@ -56,12 +56,22 @@ export function HomePage({ user, onSignedIn, onSignOut, authGeneration }: { user
             type="button"
             onClick={handleSignIn}
             disabled={signingIn}
+            aria-describedby="signin-stay-notice"
             className="inline-flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-[#2B2A6B] px-4 text-sm font-extrabold text-white disabled:opacity-60"
           >
             {signingIn ? 'Connecting Pi Browser…' : 'Sign in with Pi'}
           </button>
         )}
         <p className="mt-2 text-center text-xs text-[#4B4768]">Pi sign-in only. No email or password.</p>
+        {user ? (
+          <p className="mt-2 text-center text-xs leading-relaxed text-[#4B4768]" data-testid="signin-stay-notice">
+            You stay signed in on this device until you sign out. Sign out on shared phones.
+          </p>
+        ) : (
+          <p id="signin-stay-notice" className="mt-2 text-center text-xs leading-relaxed text-[#4B4768]" data-testid="signin-stay-notice">
+            You'll stay signed in on this device until you sign out. Sign out on shared phones.
+          </p>
+        )}
         {authError ? (
           <div className="mt-3 rounded-2xl border border-[#F0C9BA] bg-[#FFF6F2] px-3 py-3 text-sm text-[#9A3412]" role="alert">
             <p>{authError}</p>
