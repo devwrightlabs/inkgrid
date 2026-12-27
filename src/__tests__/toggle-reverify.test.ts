@@ -20,10 +20,10 @@ function memoryStorage() {
 }
 
 function withSession(fn: () => void | Promise<void>) {
-  const g = globalThis as unknown as { window?: { sessionStorage: Storage } };
+  const g = globalThis as unknown as { window?: { sessionStorage: Storage; localStorage: Storage } };
   const prev = g.window;
   const had = 'window' in g;
-  g.window = { sessionStorage: memoryStorage() };
+  g.window = { sessionStorage: memoryStorage(), localStorage: memoryStorage() };
   return Promise.resolve()
     .then(fn)
     .finally(() => {

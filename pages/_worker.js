@@ -6,7 +6,7 @@
 
 const PINET_FRAME_ANCESTORS = "frame-ancestors 'self' https://*.pinet.com https://*.minepi.com";
 
-const SPA_ROUTES = new Set(['/', '/daily', '/challenge', '/practice', '/stats', '/share']);
+const SPA_ROUTES = new Set(['/', '/daily', '/challenge', '/practice', '/stats', '/shelf', '/share']);
 const PRACTICE_RE = /^\/practice\/[a-z0-9-]{1,40}$/;
 
 function normalizePath(pathname) {
