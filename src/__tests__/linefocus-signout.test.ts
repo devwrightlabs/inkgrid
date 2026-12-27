@@ -20,10 +20,10 @@ function memoryStorage() {
 }
 
 function withSession(fn: () => void) {
-  const g = globalThis as unknown as { window?: { sessionStorage: Storage } };
+  const g = globalThis as unknown as { window?: { sessionStorage: Storage; localStorage: Storage } };
   const prev = g.window;
   const had = 'window' in g;
-  g.window = { sessionStorage: memoryStorage() };
+  g.window = { sessionStorage: memoryStorage(), localStorage: memoryStorage() };
   try {
     fn();
   } finally {
@@ -102,9 +102,10 @@ test('Line Focus column check uses the player marks, not the hidden picture', ()
 test('Sign out clears both the stored user and the stored token', () => {
   withSession(() => {
     savePiSession({ uid: 'u1', username: 'pioneer' }, 'token-abc');
-    assert.equal(window.sessionStorage.getItem('inkgrid.pi.token'), 'token-abc');
-    assert.ok(window.sessionStorage.getItem('inkgrid.pi.user'));
+    assert.match(window.localStorage.getItem('inkgrid.pi.session') ?? '', /token-abc/);
+    assert.equal(window.sessionStorage.getItem('inkgrid.pi.token'), null);
     clearPiSession();
+    assert.equal(window.localStorage.getItem('inkgrid.pi.session'), null);
     assert.equal(window.sessionStorage.getItem('inkgrid.pi.user'), null);
     assert.equal(window.sessionStorage.getItem('inkgrid.pi.token'), null);
     assert.equal(loadPiSession(), null);

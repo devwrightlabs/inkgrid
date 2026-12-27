@@ -153,19 +153,62 @@ export function clearBoard(kind: string, id: string) {
 export interface PiSession {
   user: PiUser;
   accessToken: string;
+  /** Non-secret id for this sign-in. Changes on every new sign-in and disappears on sign-out. */
+  ref: string;
 }
 
 const SIGNOUT_MARKER_KEY = 'inkgrid.pi.signout';
-const SIGNOUT_SEEN_KEY = 'inkgrid.pi.signoutSeen';
+const LEGACY_SEEN_KEY = 'inkgrid.pi.signoutSeen';
+/** The one shared sign-in record, in localStorage, read by every tab. */
+const SHARED_SESSION_KEY = 'inkgrid.pi.session';
 export const AUTH_CHANNEL = 'inkgrid-auth';
 
-function clearPiSessionStorage() {
+/** Remove per-tab copies written by earlier versions so no tab can restore an old sign-in from them. */
+function dropLegacyTabCopies() {
   try {
-    session()?.removeItem(SESSION_KEY);
-    session()?.removeItem(SESSION_TOKEN_KEY);
-    session()?.removeItem(SIGNOUT_SEEN_KEY);
+    const s = session();
+    s?.removeItem(SESSION_KEY);
+    s?.removeItem(SESSION_TOKEN_KEY);
+    s?.removeItem(LEGACY_SEEN_KEY);
   } catch {
     /* ignore */
+  }
+}
+
+function newId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  } catch {
+    /* fall through */
+  }
+  // Older browsers without randomUUID: still an opaque, non-secret id.
+  return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+
+interface SharedRecord {
+  ref: string;
+  uid: string;
+  username: string;
+  accessToken: string;
+}
+
+function readShared(): SharedRecord | null {
+  const v = read<Partial<SharedRecord>>(local(), SHARED_SESSION_KEY);
+  if (!v || typeof v !== 'object') return null;
+  if (typeof v.ref !== 'string' || !v.ref) return null;
+  if (typeof v.uid !== 'string' || typeof v.username !== 'string') return null;
+  if (typeof v.accessToken !== 'string' || !v.accessToken || v.accessToken.length > 4096) return null;
+  return { ref: v.ref, uid: v.uid, username: v.username, accessToken: v.accessToken };
+}
+
+function removeShared(): boolean {
+  try {
+    const l = local();
+    if (!l) return false;
+    l.removeItem(SHARED_SESSION_KEY);
+    return l.getItem(SHARED_SESSION_KEY) === null;
+  } catch {
+    return false;
   }
 }
 
@@ -178,40 +221,31 @@ export function readSignOutMarker(): string {
   }
 }
 
-function readSeenSignOut(): string {
-  try {
-    return session()?.getItem(SIGNOUT_SEEN_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-function rememberSignOutMarker() {
-  try {
-    session()?.setItem(SIGNOUT_SEEN_KEY, readSignOutMarker());
-  } catch {
-    /* ignore */
-  }
-}
-
 /**
- * True when this tab's saved sign-in was copied or saved before the latest sign-out
- * in any tab. A tab opened from a signed-in tab copies sessionStorage, including
- * the marker it last saw, so a later sign-out elsewhere makes the copy stale.
+ * True when the shared sign-in is gone or is a different sign-in than the one this tab loaded.
+ * Because the sign-in lives in one shared place, a sign-out removes it for every tab, even if the
+ * sign-out marker could not be saved and the broadcast was missed.
  */
-export function sessionSignedOutElsewhere(): boolean {
-  return readSeenSignOut() !== readSignOutMarker();
+export function sessionEndedElsewhere(ref: string): boolean {
+  const shared = readShared();
+  return !shared || shared.ref !== ref;
 }
 
-/** Record a sign-out for every tab and tell open tabs to clear their own session copy. */
+/** @deprecated Use sessionEndedElsewhere(ref). Kept for older callers; true when no shared sign-in exists. */
+export function sessionSignedOutElsewhere(): boolean {
+  return readShared() === null;
+}
+
+/** Record a sign-out for every tab: remove the shared sign-in, write a marker, and tell open tabs. */
 export function recordSharedSignOut() {
-  const marker = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  removeShared();
+  const marker = newId();
   try {
     local()?.setItem(SIGNOUT_MARKER_KEY, marker);
   } catch {
-    /* ignore */
+    // The shared sign-in is already removed, so other tabs still find nothing on reload.
   }
-  rememberSignOutMarker();
+  dropLegacyTabCopies();
   try {
     if (typeof BroadcastChannel !== 'undefined') {
       const ch = new BroadcastChannel(AUTH_CHANNEL);
@@ -224,52 +258,78 @@ export function recordSharedSignOut() {
 }
 
 export function isSharedSignOutStorageKey(key: string | null): boolean {
-  return key === SIGNOUT_MARKER_KEY;
+  // key is null when another tab calls localStorage.clear().
+  return key === SIGNOUT_MARKER_KEY || key === SHARED_SESSION_KEY || key === null;
 }
 
 /**
- * Saved sign-in for this tab. A username alone is not enough to restore sign-in:
+ * Saved sign-in shared by every tab. A username alone is not enough to restore sign-in:
  * the access token must be present so the server can re-verify it on reload.
- * Older records that stored only the user are discarded.
+ * Per-tab copies from older versions are discarded, never restored.
  */
 export function loadPiSession(): PiSession | null {
-  const u = read<PiUser>(session(), SESSION_KEY);
-  let token: string | null = null;
-  try {
-    token = session()?.getItem(SESSION_TOKEN_KEY) ?? null;
-  } catch {
-    token = null;
-  }
-  if (!u || typeof u.uid !== 'string' || typeof u.username !== 'string' || !token || token.length > 4096) {
-    if (u || token) clearPiSessionStorage();
+  dropLegacyTabCopies();
+  const v = readShared();
+  if (!v) {
+    try {
+      if (local()?.getItem(SHARED_SESSION_KEY)) local()?.removeItem(SHARED_SESSION_KEY);
+    } catch {
+      /* ignore */
+    }
     return null;
   }
-  // A sign-out in another tab happened after this tab's copy was saved. Drop the copied token.
-  if (sessionSignedOutElsewhere()) {
-    clearPiSessionStorage();
-    return null;
-  }
-  return { user: { uid: u.uid, username: u.username }, accessToken: token };
+  return { user: { uid: v.uid, username: v.username }, accessToken: v.accessToken, ref: v.ref };
 }
 
-export function savePiSession(user: PiUser, accessToken: string) {
+/**
+ * Save a new sign-in for every tab and return its reference, or null if it could not be stored.
+ * If shared storage cannot be written, the sign-in still works in this tab until reload, and no
+ * older shared sign-in is left behind for a reload to restore.
+ */
+export function savePiSession(user: PiUser, accessToken: string): string | null {
+  dropLegacyTabCopies();
   if (!accessToken || accessToken.length > 4096) {
-    clearPiSessionStorage();
-    return;
+    removeShared();
+    return null;
   }
-  write(session(), SESSION_KEY, { uid: user.uid, username: user.username });
-  // Tie this tab's sign-in to the latest shared sign-out so signing in again after a sign-out sticks.
-  rememberSignOutMarker();
+  const ref = newId();
+  const record: SharedRecord = { ref, uid: user.uid, username: user.username, accessToken };
   try {
-    session()?.setItem(SESSION_TOKEN_KEY, accessToken);
+    const l = local();
+    if (!l) return null;
+    l.setItem(SHARED_SESSION_KEY, JSON.stringify(record));
+    return readShared()?.ref === ref ? ref : null;
   } catch {
-    // If the token cannot be stored, do not keep a username that reload could not re-verify.
-    clearPiSessionStorage();
+    removeShared();
+    return null;
   }
+}
+
+/**
+ * After the server re-verifies a saved sign-in on reload, refresh the stored username only if the
+ * shared sign-in is still the same one. Never recreates a sign-in that was removed meanwhile.
+ */
+export function refreshPiSession(ref: string, user: PiUser): boolean {
+  const v = readShared();
+  if (!v || v.ref !== ref) return false;
+  try {
+    local()?.setItem(SHARED_SESSION_KEY, JSON.stringify({ ...v, uid: user.uid, username: user.username }));
+  } catch {
+    /* keep the existing record */
+  }
+  return readShared()?.ref === ref;
+}
+
+/** Remove the shared sign-in only if it is still the one this tab loaded. */
+export function clearPiSessionIfCurrent(ref: string) {
+  const v = readShared();
+  if (v && v.ref === ref) removeShared();
+  dropLegacyTabCopies();
 }
 
 export function clearPiSession() {
-  clearPiSessionStorage();
+  removeShared();
+  dropLegacyTabCopies();
 }
 
 /** @deprecated Use loadPiSession. Kept so older imports fail closed instead of restoring a username. */
@@ -278,5 +338,5 @@ export function loadPiUser(): PiUser | null {
 }
 
 export function savePiUser(user: PiUser | null) {
-  if (!user) clearPiSessionStorage();
+  if (!user) clearPiSession();
 }

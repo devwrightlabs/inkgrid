@@ -464,6 +464,7 @@ export function PlayScreen({ puzzle, kind, boardId, label, today, onStatsChange 
               <Link to="/daily" className="flex min-h-[48px] items-center justify-center rounded-2xl border border-[#E3DACA] bg-white text-sm font-bold">Daily Mini</Link>
             )}
             <Link to="/practice" className="flex min-h-[48px] items-center justify-center rounded-2xl border border-[#E3DACA] bg-white text-sm font-bold">Practice more</Link>
+            <Link to="/shelf" className="col-span-2 flex min-h-[48px] items-center justify-center rounded-2xl border border-[#D6D1F0] bg-[#EEEBFA] text-sm font-bold text-[#2B2A6B]">See it on your Picture Shelf</Link>
           </div>
         </section>
       )}

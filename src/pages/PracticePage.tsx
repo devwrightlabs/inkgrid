@@ -20,6 +20,9 @@ export function PracticePage() {
         <h1 className="mt-1 text-2xl font-bold leading-tight">Keep solving after the daily is done.</h1>
         <p className="mt-2 text-sm leading-relaxed text-[#4B4768]">Practice puzzles never change your daily streak. Pick a size and play as many as you like.</p>
       </section>
+      <Link to="/shelf" className="flex min-h-[48px] items-center justify-center rounded-2xl border border-[#D6D1F0] bg-[#EEEBFA] px-4 text-sm font-bold text-[#2B2A6B]">
+        See the pictures you have revealed
+      </Link>
       <div className="grid grid-cols-3 gap-2" role="group" aria-label="Practice size">
         {([5, 8, 10] as const).map((s) => (
           <button

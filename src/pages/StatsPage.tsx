@@ -68,6 +68,9 @@ export function StatsPage() {
           <p className="mt-3 text-sm text-[#4B4768]">{solvedCount} daily solved · {practiceCount} practice solved</p>
         </section>
       )}
+      <Link to="/shelf" className="inline-flex min-h-[48px] w-full items-center justify-center rounded-2xl bg-[#2B2A6B] px-4 text-sm font-extrabold text-white">
+        Open your Picture Shelf
+      </Link>
       <button type="button" onClick={downloadReminder} className="inline-flex min-h-[48px] w-full items-center justify-center rounded-2xl border border-[#2B2A6B] bg-white px-4 text-sm font-extrabold text-[#2B2A6B]">
         Add a daily reminder
       </button>
