@@ -21,6 +21,7 @@ import {
 import { loadBoard, loadPrefs, loadStats, saveBoard, savePrefs, saveStats, type Prefs } from '../utils/store';
 import { buildSharedResultPath } from '../utils/shareLinks';
 import { lineFocusText } from '../utils/lineFocus';
+import { clueMatchText } from '../utils/clueMatch';
 
 export type PlayKind = 'daily' | 'challenge' | 'practice';
 
@@ -366,6 +367,12 @@ export function PlayScreen({ puzzle, kind, boardId, label, today, onStatsChange 
         moveMode={moveMode}
         onStroke={handleStroke}
       />
+
+      {!solved ? (
+        <p className="rounded-2xl border border-[#E3DACA] bg-white px-3 py-2 text-xs leading-relaxed text-[#4B4768]" role="status" data-testid="clue-match">
+          {clueMatchText(puzzle, board.marks)}
+        </p>
+      ) : null}
 
       {notice && !solved ? (
         <p className="rounded-2xl border border-[#F0C9BA] bg-[#FFF6F2] px-3 py-2 text-sm text-[#9A3412]" role="status">{notice}</p>
